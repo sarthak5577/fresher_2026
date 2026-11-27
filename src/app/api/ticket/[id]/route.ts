@@ -23,10 +23,6 @@ export async function GET(
       return new NextResponse('<h1>Registration not found</h1>', { status: 404, headers: { 'Content-Type': 'text/html' } });
     }
 
-    if (registration.payment_status !== 'paid') {
-      return new NextResponse('<h1>Payment not completed. Please complete payment first.</h1>', { status: 403, headers: { 'Content-Type': 'text/html' } });
-    }
-
     // Validate token for public access
     if (tokenParam) {
       const { hashToken } = await import('@/lib/utils/token');
@@ -35,7 +31,7 @@ export async function GET(
         return new NextResponse('<h1>Invalid access token</h1>', { status: 403, headers: { 'Content-Type': 'text/html' } });
       }
     } else {
-      // Check admin auth
+      // No token — require admin auth
       const serverClient = await createClient();
       const { data: { user } } = await serverClient.auth.getUser();
       if (!user) {
@@ -45,7 +41,11 @@ export async function GET(
 
     let ticketHTML = registration.ticket_html || '';
 
-    // Inject print toolbar and print styles for instant PDF saving
+    if (!ticketHTML) {
+      return new NextResponse('<h1>Ticket not generated yet. Please contact support.</h1>', { status: 404, headers: { 'Content-Type': 'text/html' } });
+    }
+
+    // Inject print toolbar for saving as PDF
     const printToolbar = `
       <style>
         @media print {

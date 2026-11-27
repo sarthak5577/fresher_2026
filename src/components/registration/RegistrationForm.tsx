@@ -2,18 +2,17 @@
 
 import { useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { User, Hash, Phone, Mail, BookOpen, ArrowRight, Loader2, AlertCircle, Shield } from 'lucide-react';
+import { User, Hash, Phone, Mail, BookOpen, ArrowRight, Loader2, AlertCircle, CheckCircle2 } from 'lucide-react';
 import type { EventSettings } from '@/types/database';
 
 interface RegistrationFormProps {
   settings: Partial<EventSettings>;
 }
 
-type FormStep = 'form' | 'submitting' | 'payment' | 'verifying';
-
 export default function RegistrationForm({ settings }: RegistrationFormProps) {
   const router = useRouter();
-  const [step, setStep] = useState<FormStep>('form');
+  const [submitting, setSubmitting] = useState(false);
+  const [done, setDone] = useState(false);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
@@ -47,10 +46,9 @@ export default function RegistrationForm({ settings }: RegistrationFormProps) {
     e.preventDefault();
     setError('');
     if (!validateForm()) return;
-    setStep('submitting');
+    setSubmitting(true);
 
     try {
-      // Step 1: Create registration + Paytm order
       const res = await fetch('/api/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -61,22 +59,19 @@ export default function RegistrationForm({ settings }: RegistrationFormProps) {
 
       if (!res.ok) {
         setError(data.error || 'Registration failed. Please try again.');
-        setStep('form');
+        setSubmitting(false);
         return;
       }
 
-      const { registrationId, paytmOrderId, txnToken, mid, paytmBaseUrl, paytmConfigured } = data;
-
-      // Redirect directly to UPI QR & Instant UTR Verification page
-      router.push(`/payment/pending?id=${registrationId}&oid=${paytmOrderId}`);
+      const { registrationId, ticketToken } = data;
+      // Redirect directly to success/ticket page
+      router.push(`/payment/success?id=${registrationId}&token=${ticketToken}`);
     } catch {
       setError('Something went wrong. Please try again.');
-      setStep('form');
+      setSubmitting(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [formData, router]);
-
-  const isSubmitting = step === 'submitting' || step === 'verifying';
 
   const inputClass = (field: string) =>
     `w-full bg-[#0d0220] border ${fieldErrors[field] ? 'border-red-500/70' : 'border-purple-900/50'} rounded-xl px-4 py-3.5 text-white placeholder-slate-500 focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500/30 transition-all text-sm`;
@@ -92,19 +87,15 @@ export default function RegistrationForm({ settings }: RegistrationFormProps) {
           <h2 className="text-4xl sm:text-5xl font-black text-white mb-4">
             Register <span className="gradient-text">Now</span>
           </h2>
-          <p className="text-slate-400">Fill in your details and pay ₹300 to secure your spot.</p>
+          <p className="text-slate-400">Fill in your details and get your QR entry ticket instantly — free!</p>
         </div>
 
         <div className="glass rounded-3xl p-8 sm:p-10 relative">
-          {/* Status overlay */}
-          {(step === 'payment' || step === 'verifying' || step === 'submitting') && (
+          {/* Loading overlay */}
+          {submitting && (
             <div className="absolute inset-0 bg-[#0a0118]/80 backdrop-blur-sm rounded-3xl flex flex-col items-center justify-center z-10">
-              <Loader2 className="w-12 h-12 text-purple-400 spinner mb-4" />
-              <p className="text-white font-semibold text-lg">
-                {step === 'submitting' && 'Creating your registration...'}
-                {step === 'payment' && 'Redirecting to UPI payment...'}
-                {step === 'verifying' && 'Verifying your payment...'}
-              </p>
+              <Loader2 className="w-12 h-12 text-purple-400 animate-spin mb-4" />
+              <p className="text-white font-semibold text-lg">Generating your QR ticket...</p>
               <p className="text-slate-400 text-sm mt-2">Please do not close this window.</p>
             </div>
           )}
@@ -130,7 +121,7 @@ export default function RegistrationForm({ settings }: RegistrationFormProps) {
                   onChange={(e) => setFormData({ ...formData, studentName: e.target.value })}
                   className={`${inputClass('studentName')} pl-10`}
                   placeholder="Enter your full name"
-                  disabled={isSubmitting}
+                  disabled={submitting}
                 />
               </div>
               {fieldErrors.studentName && <p className="text-red-400 text-xs mt-1">{fieldErrors.studentName}</p>}
@@ -147,7 +138,7 @@ export default function RegistrationForm({ settings }: RegistrationFormProps) {
                   value={formData.department}
                   onChange={(e) => setFormData({ ...formData, department: e.target.value })}
                   className={`${inputClass('department')} pl-10 appearance-none cursor-pointer`}
-                  disabled={isSubmitting}
+                  disabled={submitting}
                 >
                   <option value="" className="bg-[#0d0220]">Select your department</option>
                   {departments.map((dept) => (
@@ -171,7 +162,7 @@ export default function RegistrationForm({ settings }: RegistrationFormProps) {
                   onChange={(e) => setFormData({ ...formData, collegeId: e.target.value })}
                   className={`${inputClass('collegeId')} pl-10`}
                   placeholder="Enter your College ID or PRN"
-                  disabled={isSubmitting}
+                  disabled={submitting}
                 />
               </div>
               {fieldErrors.collegeId && <p className="text-red-400 text-xs mt-1">{fieldErrors.collegeId}</p>}
@@ -191,7 +182,7 @@ export default function RegistrationForm({ settings }: RegistrationFormProps) {
                   onChange={(e) => setFormData({ ...formData, phone: e.target.value.replace(/\D/g, '').slice(0, 10) })}
                   className={`${inputClass('phone')} pl-20`}
                   placeholder="10-digit mobile number"
-                  disabled={isSubmitting}
+                  disabled={submitting}
                 />
               </div>
               {fieldErrors.phone && <p className="text-red-400 text-xs mt-1">{fieldErrors.phone}</p>}
@@ -210,40 +201,38 @@ export default function RegistrationForm({ settings }: RegistrationFormProps) {
                   onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                   className={`${inputClass('email')} pl-10`}
                   placeholder="your.email@example.com"
-                  disabled={isSubmitting}
+                  disabled={submitting}
                 />
               </div>
               {fieldErrors.email && <p className="text-red-400 text-xs mt-1">{fieldErrors.email}</p>}
-              <p className="text-slate-500 text-xs mt-1">Your QR ticket and invoice will be sent to this email.</p>
             </div>
 
-            {/* Fee */}
-            <div className="bg-gradient-to-r from-purple-900/30 to-blue-900/30 border border-purple-700/30 rounded-xl p-4 flex items-center justify-between">
+            {/* Free badge */}
+            <div className="bg-gradient-to-r from-green-900/30 to-emerald-900/30 border border-green-700/30 rounded-xl p-4 flex items-center justify-between">
               <div>
                 <div className="text-slate-300 text-sm">Registration Fee</div>
-                <div className="text-white font-black text-2xl">₹300</div>
+                <div className="text-green-400 font-black text-2xl">FREE</div>
               </div>
-              <div className="text-right text-xs text-slate-400">
+              <div className="text-right text-xs">
                 <div className="flex items-center gap-1 justify-end text-green-400 font-semibold mb-0.5">
-                  <Shield className="w-3 h-3" /> 0% Gateway Fee
+                  <CheckCircle2 className="w-3 h-3" /> Instant QR Ticket
                 </div>
-                <div className="text-slate-300">Direct UPI Payment</div>
-                <div className="text-purple-300 font-medium">GPay • PhonePe • Paytm • BHIM</div>
+                <div className="text-slate-300">No Payment Required</div>
               </div>
             </div>
 
             {/* Submit */}
             <button
               type="submit"
-              disabled={isSubmitting || !settings.registration_open}
+              disabled={submitting || !settings.registration_open}
               className="w-full flex items-center justify-center gap-3 bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 disabled:from-slate-700 disabled:to-slate-700 disabled:cursor-not-allowed text-white font-bold text-base py-4 rounded-xl btn-glow transition-all duration-300"
             >
-              {isSubmitting ? (
-                <><Loader2 className="w-5 h-5 spinner" /> Processing...</>
+              {submitting ? (
+                <><Loader2 className="w-5 h-5 animate-spin" /> Generating Ticket...</>
               ) : !settings.registration_open ? (
                 'Registration Closed'
               ) : (
-                <>Proceed to Pay ₹300 <ArrowRight className="w-5 h-5" /></>
+                <>Register & Get QR Ticket <ArrowRight className="w-5 h-5" /></>
               )}
             </button>
 

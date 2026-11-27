@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { initiatePaytmTransaction } from '@/lib/paytm/checkout';
-import { generateRegistrationId } from '@/lib/utils/token';
+import { generateRegistrationId, generateSecureToken, hashToken } from '@/lib/utils/token';
+import { generateQRCodeDataURL } from '@/lib/qr/generate';
+import { buildTicketHTML } from '@/lib/pdf/templates';
 import {
   validateEmail,
   validateIndianPhone,
@@ -9,7 +10,6 @@ import {
   validateName,
   normalizeCollegeId,
 } from '@/lib/utils/validation';
-import { RESERVATION_EXPIRY_MINUTES } from '@/lib/constants';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,74 +59,51 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid department selected.' }, { status: 400 });
     }
 
-    // --- Check capacity (only paid registrations count) ---
-    const { count: paidCount } = await supabase
+    // --- Check capacity ---
+    const { count: totalCount } = await supabase
       .from('registrations')
       .select('*', { count: 'exact', head: true })
       .eq('payment_status', 'paid');
 
-    if ((paidCount || 0) >= settings.maximum_capacity) {
+    if ((totalCount || 0) >= settings.maximum_capacity) {
       return NextResponse.json({ error: 'Registration capacity is full.' }, { status: 400 });
     }
 
     // --- Check duplicate registration ---
     const { data: existingReg } = await supabase
       .from('registrations')
-      .select('id, payment_status, registration_id, paytm_order_id, reservation_expires_at')
+      .select('id, payment_status, registration_id, ticket_token_hash')
       .eq('college_id_normalized', normalizedCollegeId)
       .maybeSingle();
 
-    if (existingReg) {
-      if (existingReg.payment_status === 'paid') {
-        return NextResponse.json(
-          { error: `You are already registered. Your Registration ID is ${existingReg.registration_id}.` },
-          { status: 400 }
-        );
-      }
-
-      // Check if reservation is still valid
-      if (existingReg.reservation_expires_at) {
-        const expiresAt = new Date(existingReg.reservation_expires_at);
-        if (expiresAt > new Date() && existingReg.paytm_order_id) {
-          // Still within window — return existing order info
-          return NextResponse.json({
-            registrationId: existingReg.registration_id,
-            paytmOrderId: existingReg.paytm_order_id,
-            amount: settings.registration_fee / 100,
-            amountPaise: settings.registration_fee,
-          });
-        }
-      }
+    if (existingReg && existingReg.payment_status === 'paid') {
+      return NextResponse.json(
+        { error: `You are already registered. Your Registration ID is ${existingReg.registration_id}.` },
+        { status: 400 }
+      );
     }
 
-    // --- Create registration ID and Paytm order ---
-    const registrationId = existingReg
-      ? existingReg.registration_id
-      : generateRegistrationId();
+    // --- Generate registration, ticket token, QR ---
+    const registrationId = existingReg ? existingReg.registration_id : generateRegistrationId();
+    const ticketToken = generateSecureToken();
+    const ticketTokenHash = hashToken(ticketToken);
 
-    const paytmOrderId = `JSCE-${Date.now()}-${Math.random().toString(36).substr(2, 6).toUpperCase()}`;
-    const amountStr = (settings.registration_fee / 100).toFixed(2);
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000';
+    const eventDate = settings.event_date || 'TBA';
+    const eventVenue = settings.event_venue || 'TBA';
 
-    const paytmResult = await initiatePaytmTransaction({
-      orderId: paytmOrderId,
-      amount: amountStr,
-      customerId: normalizedCollegeId,
-      customerEmail: email,
-      customerPhone: phone.replace(/\D/g, ''),
-      callbackUrl: `${appUrl}/api/payment/paytm-callback`,
+    const qrCodeDataUrl = await generateQRCodeDataURL(ticketToken);
+
+    const ticketHTML = buildTicketHTML({
+      studentName,
+      department,
+      collegeId,
+      registrationId,
+      eventDate,
+      eventVenue,
+      qrCodeDataUrl,
     });
 
-    if (!paytmResult.success) {
-      // Paytm not configured yet — still create registration, student will use UPI QR manually
-      console.warn('Paytm not configured:', paytmResult.error);
-    }
-
-    const reservationExpiresAt = new Date(
-      Date.now() + RESERVATION_EXPIRY_MINUTES * 60 * 1000
-    ).toISOString();
-
-    // --- Upsert registration record ---
+    // --- Upsert registration as 'paid' immediately (no payment required) ---
     if (existingReg) {
       await supabase
         .from('registrations')
@@ -135,9 +112,9 @@ export async function POST(request: NextRequest) {
           department,
           phone,
           email,
-          payment_status: 'pending',
-          paytm_order_id: paytmOrderId,
-          reservation_expires_at: reservationExpiresAt,
+          payment_status: 'paid',
+          ticket_token_hash: ticketTokenHash,
+          ticket_html: ticketHTML,
           updated_at: new Date().toISOString(),
         })
         .eq('id', existingReg.id);
@@ -152,10 +129,10 @@ export async function POST(request: NextRequest) {
           college_id_normalized: normalizedCollegeId,
           phone,
           email,
-          payment_status: 'pending',
+          payment_status: 'paid',
           entry_status: 'not_entered',
-          paytm_order_id: paytmOrderId,
-          reservation_expires_at: reservationExpiresAt,
+          ticket_token_hash: ticketTokenHash,
+          ticket_html: ticketHTML,
         });
 
       if (insertError) {
@@ -169,30 +146,9 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // --- Create payment record ---
-    await supabase.from('payments').upsert(
-      {
-        registration_id: registrationId,
-        paytm_order_id: paytmOrderId,
-        amount: settings.registration_fee,
-        currency: 'INR',
-        status: 'created',
-        payment_method: 'upi',
-      },
-      { onConflict: 'paytm_order_id' }
-    );
-
     return NextResponse.json({
       registrationId,
-      paytmOrderId,
-      txnToken: paytmResult.txnToken || null,
-      amount: settings.registration_fee / 100,
-      amountPaise: settings.registration_fee,
-      paytmConfigured: paytmResult.success,
-      paytmBaseUrl: process.env.PAYTM_ENVIRONMENT === 'production'
-        ? 'https://securegw.paytm.in'
-        : 'https://securegw-stage.paytm.in',
-      mid: process.env.PAYTM_MERCHANT_ID || '',
+      ticketToken,
     });
   } catch (error: unknown) {
     console.error('Registration error:', error);
