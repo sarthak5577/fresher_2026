@@ -53,26 +53,15 @@ export default function HeroSection({ registrationOpen }: HeroSectionProps) {
           performances, and memories that will last a lifetime.
         </p>
 
-        {/* Fee badge */}
-        <div className="fade-in-up inline-flex items-center gap-3 mb-10">
-          <div className="glass px-6 py-3 rounded-2xl">
-            <span className="text-slate-400 text-sm">Registration Fee</span>
-            <div className="text-3xl font-black text-white">
-              ₹300{' '}
-              <span className="text-sm font-normal text-green-400">per student</span>
-            </div>
-          </div>
-        </div>
-
         {/* CTA Buttons */}
-        <div className="fade-in-up flex flex-col sm:flex-row gap-4 justify-center items-center mb-16">
+        <div className="fade-in-up flex flex-col sm:flex-row gap-4 justify-center items-center mb-16 mt-4">
           {registrationOpen ? (
             <Link
               href="#register"
               className="group flex items-center gap-3 bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white font-bold text-lg px-8 py-4 rounded-2xl btn-glow transition-all duration-300"
             >
               <Ticket className="w-5 h-5" />
-              Register Now – ₹300
+              Register Now
               <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
             </Link>
           ) : (
@@ -81,7 +70,7 @@ export default function HeroSection({ registrationOpen }: HeroSectionProps) {
             </div>
           )}
           <Link
-            href="#event-details"
+            href="#about"
             className="text-slate-300 hover:text-white font-medium text-lg px-8 py-4 rounded-2xl border border-slate-700 hover:border-purple-600 transition-all duration-300"
           >
             View Event Details

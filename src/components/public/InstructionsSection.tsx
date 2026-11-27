@@ -1,4 +1,4 @@
-import { UserPlus, Smartphone, CheckCircle2, DoorOpen, ArrowRight } from 'lucide-react';
+import { UserPlus, QrCode, DoorOpen, ArrowRight } from 'lucide-react';
 
 export default function InstructionsSection() {
   const steps = [
@@ -11,23 +11,16 @@ export default function InstructionsSection() {
     },
     {
       step: '02',
-      icon: Smartphone,
-      title: 'Scan & Pay via UPI',
-      desc: 'Scan the dynamic UPI QR code or pay directly with GPay, PhonePe, or Paytm (₹300, 0% fee).',
+      icon: QrCode,
+      title: 'Get Your QR Ticket',
+      desc: 'Submit the form and instantly receive your unique QR entry ticket. Download and save it on your phone.',
       color: 'from-blue-600 to-blue-800',
     },
     {
       step: '03',
-      icon: CheckCircle2,
-      title: 'Enter UTR & Get Ticket',
-      desc: 'Enter your 12-digit transaction UTR for instant automated verification and immediate ticket generation.',
-      color: 'from-purple-600 to-blue-700',
-    },
-    {
-      step: '04',
       icon: DoorOpen,
       title: 'Enter the Event',
-      desc: 'Show your unique QR code at the college auditorium gate for fast one-tap entry verification.',
+      desc: 'Show your QR ticket at the college auditorium gate for fast one-tap entry verification.',
       color: 'from-green-600 to-teal-700',
     },
   ];
@@ -43,16 +36,16 @@ export default function InstructionsSection() {
           </div>
           <h2 className="text-4xl sm:text-5xl font-black text-white mb-4">
             Simple{' '}
-            <span className="gradient-text">4-Step</span>{' '}
+            <span className="gradient-text">3-Step</span>{' '}
             Process
           </h2>
         </div>
 
         <div className="relative">
           {/* Connecting line (desktop) */}
-          <div className="hidden lg:block absolute top-16 left-0 right-0 h-0.5 bg-gradient-to-r from-purple-600/50 via-blue-600/50 to-green-600/50 mx-32" />
+          <div className="hidden lg:block absolute top-16 left-0 right-0 h-0.5 bg-gradient-to-r from-purple-600/50 via-blue-600/50 to-green-600/50 mx-48" />
           
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8">
+          <div className="grid sm:grid-cols-3 gap-8 max-w-4xl mx-auto">
             {steps.map((step, index) => {
               const Icon = step.icon;
               return (
@@ -66,7 +59,7 @@ export default function InstructionsSection() {
                   <h3 className="text-white font-bold text-lg mb-3">{step.title}</h3>
                   <p className="text-slate-400 text-sm leading-relaxed">{step.desc}</p>
                   {index < steps.length - 1 && (
-                    <ArrowRight className="hidden sm:block lg:hidden absolute -right-4 top-6 text-purple-600 w-6 h-6" />
+                    <ArrowRight className="hidden sm:block absolute -right-4 top-6 text-purple-600 w-6 h-6 lg:hidden" />
                   )}
                 </div>
               );
@@ -77,4 +70,3 @@ export default function InstructionsSection() {
     </section>
   );
 }
-

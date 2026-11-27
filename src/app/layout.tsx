@@ -10,7 +10,7 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: 'Freshers 2026 – Jayawantrao Sawant College of Engineering',
   description:
-    'Register for Freshers 2026 at Jayawantrao Sawant College of Engineering. Pay ₹300 and get your QR entry ticket.',
+    'Register for Freshers 2026 at Jayawantrao Sawant College of Engineering and get your QR entry ticket.',
   keywords: 'JSCE, Freshers 2026, college fest, registration, Pune',
   openGraph: {
     title: 'Freshers 2026 – JSCE',
@@ -29,7 +29,6 @@ export default function RootLayout({
       <head>
         <link rel="icon" href="/favicon.ico" />
         <meta name="theme-color" content="#0a0118" />
-        <script src="https://checkout.razorpay.com/v1/checkout.js" async />
       </head>
       <body className={inter.className}>
         {children}

@@ -1,5 +1,5 @@
 import {
-  Calendar, MapPin, IndianRupee, Building2,
+  Calendar, MapPin, Building2,
   Users, Clock, CheckCircle,
 } from 'lucide-react';
 import type { EventSettings } from '@/types/database';
@@ -39,14 +39,6 @@ export default function EventDetailsSection({ settings }: EventDetailsSectionPro
       color: 'text-pink-400',
       bg: 'bg-pink-900/20',
       border: 'border-pink-700/30',
-    },
-    {
-      icon: IndianRupee,
-      label: 'Registration Fee',
-      value: `₹${(settings.registration_fee || 30000) / 100} per student`,
-      color: 'text-green-400',
-      bg: 'bg-green-900/20',
-      border: 'border-green-700/30',
     },
     {
       icon: Users,
