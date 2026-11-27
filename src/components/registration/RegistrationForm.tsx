@@ -2,7 +2,7 @@
 
 import { useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { User, Hash, Phone, Mail, BookOpen, ArrowRight, Loader2, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { User, Hash, Phone, Mail, BookOpen, ArrowRight, Loader2, AlertCircle } from 'lucide-react';
 import type { EventSettings } from '@/types/database';
 
 interface RegistrationFormProps {
@@ -87,7 +87,7 @@ export default function RegistrationForm({ settings }: RegistrationFormProps) {
           <h2 className="text-4xl sm:text-5xl font-black text-white mb-4">
             Register <span className="gradient-text">Now</span>
           </h2>
-          <p className="text-slate-400">Fill in your details and get your QR entry ticket instantly — free!</p>
+          <p className="text-slate-400">Fill in your details and get your QR entry ticket instantly.</p>
         </div>
 
         <div className="glass rounded-3xl p-8 sm:p-10 relative">
@@ -207,19 +207,6 @@ export default function RegistrationForm({ settings }: RegistrationFormProps) {
               {fieldErrors.email && <p className="text-red-400 text-xs mt-1">{fieldErrors.email}</p>}
             </div>
 
-            {/* Free badge */}
-            <div className="bg-gradient-to-r from-green-900/30 to-emerald-900/30 border border-green-700/30 rounded-xl p-4 flex items-center justify-between">
-              <div>
-                <div className="text-slate-300 text-sm">Registration Fee</div>
-                <div className="text-green-400 font-black text-2xl">FREE</div>
-              </div>
-              <div className="text-right text-xs">
-                <div className="flex items-center gap-1 justify-end text-green-400 font-semibold mb-0.5">
-                  <CheckCircle2 className="w-3 h-3" /> Instant QR Ticket
-                </div>
-                <div className="text-slate-300">No Payment Required</div>
-              </div>
-            </div>
 
             {/* Submit */}
             <button
