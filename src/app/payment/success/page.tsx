@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   CheckCircle2, Download, QrCode, User, Building2,
-  Hash, Calendar, ArrowLeft, Loader2, Info,
+  Hash, Calendar, ArrowLeft, Loader2,
 } from 'lucide-react';
 
 interface SuccessData {
@@ -23,15 +23,11 @@ function PaymentSuccessContent() {
   const token = searchParams.get('token') || '';
 
   const [data, setData] = useState<SuccessData | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(registrationId));
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!registrationId) {
-      setError('Invalid page access.');
-      setLoading(false);
-      return;
-    }
+    if (!registrationId) return;
 
     async function fetchDetails() {
       try {
@@ -55,11 +51,10 @@ function PaymentSuccessContent() {
     fetchDetails();
   }, [registrationId, token]);
 
-  const downloadTicket = () => {
-    const activeToken = token || data?.ticketToken || '';
-    const url = `/api/ticket/${registrationId}?token=${activeToken}`;
-    window.open(url, '_blank');
-  };
+  const activeToken = token || data?.ticketToken || '';
+  const ticketPdfUrl = registrationId && activeToken
+    ? `/api/ticket/${encodeURIComponent(registrationId)}?token=${encodeURIComponent(activeToken)}`
+    : '';
 
   if (loading) {
     return (
@@ -84,15 +79,17 @@ function PaymentSuccessContent() {
           <h1 className="text-4xl font-black text-white mb-2">Registration Done! 🎉</h1>
           <p className="text-green-400 text-lg font-semibold">Your QR Entry Ticket is Ready</p>
           <p className="text-slate-400 mt-2 text-sm">
-            Download your ticket below. Show the QR code at the event entry gate.
+            Download your QR ticket PDF below. Show the QR code at the event entry gate.
           </p>
         </div>
 
         {/* Error fallback */}
-        {error && (
+        {(!registrationId || error) && (
           <div className="glass rounded-2xl p-6 mb-6 border border-yellow-700/30 text-center">
-            <p className="text-yellow-300 mb-2">{error}</p>
-            <p className="text-white font-mono text-sm">Registration ID: <strong>{registrationId}</strong></p>
+            <p className="text-yellow-300 mb-2">{!registrationId ? 'Invalid page access.' : error}</p>
+            {registrationId && (
+              <p className="text-white font-mono text-sm">Registration ID: <strong>{registrationId}</strong></p>
+            )}
           </div>
         )}
 
@@ -132,23 +129,21 @@ function PaymentSuccessContent() {
                 ))}
               </div>
 
-              {/* Download Ticket — Primary CTA */}
-              <button
-                onClick={downloadTicket}
-                className="w-full flex items-center justify-center gap-3 bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-500 hover:to-emerald-500 text-white font-bold py-4 rounded-xl transition-all shadow-lg hover:shadow-green-500/25 cursor-pointer mb-4"
-              >
-                <QrCode className="w-5 h-5" />
-                Download QR Entry Ticket
-              </button>
-
-              {/* How to save as PDF tip */}
-              <div className="flex items-start gap-3 bg-blue-950/30 border border-blue-800/40 rounded-xl p-4 mb-6">
-                <Info className="w-4 h-4 text-blue-400 flex-shrink-0 mt-0.5" />
-                <p className="text-slate-400 text-sm">
-                  <strong className="text-blue-300">Save as PDF:</strong>{' '}
-                  After tapping Download, tap <strong className="text-white">🖨 Print / Save as PDF</strong> at the top to save to your phone.
-                </p>
-              </div>
+              {/* Download Ticket PDF — Primary CTA */}
+              {ticketPdfUrl ? (
+                <a
+                  href={ticketPdfUrl}
+                  download={`Freshers2026-Ticket-${registrationId}.pdf`}
+                  className="w-full flex items-center justify-center gap-3 bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-500 hover:to-emerald-500 text-white font-bold py-4 rounded-xl transition-all shadow-lg hover:shadow-green-500/25 mb-6"
+                >
+                  <Download className="w-5 h-5" />
+                  Download QR Ticket (PDF)
+                </a>
+              ) : (
+                <div className="bg-red-950/30 border border-red-800/40 rounded-xl p-4 mb-6 text-red-300 text-sm text-center">
+                  Ticket download token missing. Contact event coordinators with your Registration ID.
+                </div>
+              )}
 
               {/* Important Instructions */}
               <div className="bg-yellow-900/20 border border-yellow-700/30 rounded-xl p-4">

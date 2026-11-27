@@ -1,8 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
+import { hashToken } from '@/lib/utils/token';
+import { generateQRCodeBuffer } from '@/lib/qr/generate';
+import { generateTicketPDF } from '@/lib/pdf/ticket';
+import { getEventSettings } from '@/lib/settings';
 
 export const dynamic = 'force-dynamic';
+
+function extractEmbeddedQrPng(ticketHtml: string | null | undefined): Uint8Array | null {
+  if (!ticketHtml) return null;
+  const match = ticketHtml.match(/src="data:image\/png;base64,([^"]+)"/i);
+  if (!match?.[1]) return null;
+  return new Uint8Array(Buffer.from(match[1], 'base64'));
+}
 
 export async function GET(
   request: NextRequest,
@@ -20,88 +31,59 @@ export async function GET(
       .single();
 
     if (!registration) {
-      return new NextResponse('<h1>Registration not found</h1>', { status: 404, headers: { 'Content-Type': 'text/html' } });
+      return NextResponse.json({ error: 'Registration not found.' }, { status: 404 });
     }
 
-    // Validate token for public access
+    // Validate token for public access, otherwise require admin session
     if (tokenParam) {
-      const { hashToken } = await import('@/lib/utils/token');
       const tokenHash = hashToken(tokenParam);
       if (tokenHash !== registration.ticket_token_hash && tokenParam !== 'verified') {
-        return new NextResponse('<h1>Invalid access token</h1>', { status: 403, headers: { 'Content-Type': 'text/html' } });
+        return NextResponse.json({ error: 'Invalid access token.' }, { status: 403 });
       }
     } else {
-      // No token — require admin auth
       const serverClient = await createClient();
       const { data: { user } } = await serverClient.auth.getUser();
       if (!user) {
-        return new NextResponse('<h1>Unauthorized</h1>', { status: 401, headers: { 'Content-Type': 'text/html' } });
+        return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
       }
     }
 
-    let ticketHTML = registration.ticket_html || '';
-
-    if (!ticketHTML) {
-      return new NextResponse('<h1>Ticket not generated yet. Please contact support.</h1>', { status: 404, headers: { 'Content-Type': 'text/html' } });
-    }
-
-    // Inject print toolbar for saving as PDF
-    const printToolbar = `
-      <style>
-        @media print {
-          .no-print { display: none !important; }
-          body { background: #fff !important; color: #000 !important; }
-          .ticket-container { box-shadow: none !important; margin: 0 auto !important; }
-        }
-        .print-toolbar {
-          position: sticky;
-          top: 0;
-          left: 0;
-          right: 0;
-          background: #0f0528;
-          border-bottom: 1px solid rgba(139,92,246,0.3);
-          padding: 12px 20px;
-          display: flex;
-          justify-content: center;
-          align-items: center;
-          gap: 12px;
-          z-index: 9999;
-          font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-        }
-        .btn-print {
-          background: linear-gradient(135deg, #7c3aed, #2563eb);
-          color: white;
-          border: none;
-          padding: 8px 20px;
-          border-radius: 8px;
-          font-weight: 700;
-          font-size: 14px;
-          cursor: pointer;
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-        }
-        .btn-print:hover { opacity: 0.9; }
-      </style>
-      <div class="print-toolbar no-print">
-        <button class="btn-print" onclick="window.print()">🖨️ Save as PDF / Print Ticket</button>
-      </div>
-    `;
-
-    if (ticketHTML.includes('<body>')) {
-      ticketHTML = ticketHTML.replace('<body>', `<body>${printToolbar}`);
+    // Build crisp QR PNG from verified raw token when available, else extract from saved ticket HTML
+    let qrPngBytes: Uint8Array | null = null;
+    if (tokenParam && tokenParam !== 'verified') {
+      qrPngBytes = new Uint8Array(await generateQRCodeBuffer(tokenParam));
     } else {
-      ticketHTML = printToolbar + ticketHTML;
+      qrPngBytes = extractEmbeddedQrPng(registration.ticket_html);
     }
 
-    return new NextResponse(ticketHTML, {
+    if (!qrPngBytes) {
+      return NextResponse.json({ error: 'QR ticket not generated yet.' }, { status: 404 });
+    }
+
+    const settings = await getEventSettings();
+    const pdfBytes = await generateTicketPDF({
+      studentName: registration.student_name,
+      department: registration.department,
+      collegeId: registration.college_id,
+      registrationId: registration.registration_id,
+      eventDate: settings.event_date || 'TBA',
+      eventVenue: settings.event_venue || 'TBA',
+      qrPngBytes,
+    });
+
+    const safeFileId = registration.registration_id.replace(/[^A-Za-z0-9_-]/g, '');
+
+    return new NextResponse(Buffer.from(pdfBytes), {
+      status: 200,
       headers: {
-        'Content-Type': 'text/html; charset=utf-8',
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': `attachment; filename="Freshers2026-Ticket-${safeFileId}.pdf"`,
         'Cache-Control': 'private, no-cache, no-store, must-revalidate',
+        'X-Content-Type-Options': 'nosniff',
       },
     });
   } catch (error: unknown) {
-    console.error('Ticket download error:', error);
-    return new NextResponse('<h1>Failed to load ticket</h1>', { status: 500, headers: { 'Content-Type': 'text/html' } });
+    console.error('Ticket PDF download error:', error);
+    return NextResponse.json({ error: 'Failed to generate ticket PDF.' }, { status: 500 });
   }
 }
